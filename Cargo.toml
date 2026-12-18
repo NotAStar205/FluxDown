@@ -1,117 +1,143 @@
-# This file is used for telling Rust-related tools
-# where various Rust crates are.
-# This also unifies `target` output folder and
-# various Rust configurations.
+[package]
+name = "fluxdown_agent"
+version = "0.1.0"
+edition.workspace = true
+publish = false
 
-[workspace]
-resolver = "3"
-members = ["native/*", "crates/*", "scripts/desktop-dev"]
-exclude = ["third_party/*"]
+[[bin]]
+name = "fluxdown-agent"
+path = "src/main.rs"
+required-features = ["agent-bin"]
 
-[workspace.package]
-edition = "2024"
+[lints]
+workspace = true
 
-[workspace.dependencies]
-# GPUI 核心 = gpui-fast（Retained Mode + 滚动图层）。组件关闭默认的 gpui-pre，只启用 gpui-fast。
-# 升级时 gpui-kit 各包取同一发布版，gpui-fast 取该版 gpui-kit `Cargo.toml` 锁定的同一版本。
-# 渲染读取的状态须在 entity / global / ListState / ScrollHandle 内，改了要 notify 读者；
-# 排查界面陈旧时用 `GPUI_VIEW_RETENTION=0`（关复用）/ `GPUI_SCROLL_LAYERS=0`（关滚动图层）对照。
-gpui = { package = "gpui-fast", version = "0.1.20" }
-gpui_platform = { package = "gpui-fast-platform", version = "0.1.20", features = ["font-kit", "x11", "wayland", "runtime_shaders"] }
-gpui-base = { version = "0.12.0", default-features = false, features = ["gpui-fast"] }
-gpui-component = { version = "0.12.0", default-features = false, features = ["gpui-fast"] }
-gpui-component-assets = { package = "gpui-kit-assets", version = "0.12.0", default-features = false, features = ["gpui-fast"] }
-# GPUI Shell（gpui-kit 的 JS 插件 UI 运行时）：与上面的 gpui-kit 组件同一发布版。关 `webview`（会引入 wry），
-# 保留 `quickjs` 引擎与 `components` 组件目录。其 QuickJS 走 crates.io `quickjs-jit`（engine 插件运行时同用）。
-gpui-shell = { version = "0.12.0", default-features = false, features = ["quickjs", "components", "gpui-fast"] }
+[dependencies]
+arboard = { version = "3.6", default-features = false, features = ["wayland-data-control"], optional = true }
+async-trait = "0.1.89"
+axum = { version = "0.8.9", features = ["ws"] }
+base64 = "0.22"
+blake3 = { version = "1.8.7", optional = true }
+directories = "6"
+ed25519-dalek = "3"
+flate2 = "1"
+fluxdown_api = { version = "0.1.0", path = "../api" }
+fluxdown_link = { version = "0.1.0", path = "../link" }
+fluxdown_logfile = { version = "0.1.0", path = "../logfile" }
+fluxdown_protocol = { path = "../protocol" }
+fluxdown_ui_i18n = { version = "0.1.0", path = "../../crates/i18n", optional = true }
+fs2 = "0.4.3"
+futures-util = "0.3.32"
+h2 = "0.4"
+hex = "0.4"
+# 账户头像规范化（cloud/avatar.rs，所有构建）与桌面应用图标（app_icon，desktop）共用。
+image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "webp"] }
+mimalloc = "0.1.52"
+regex = "1"
 serde = { version = "1.0.219", features = ["derive"] }
 serde_json = "1"
-thiserror = "2.0"
-winresource = "0.1.31"
+sha2 = "0.10"
+socket2 = "0.6.5"
+tao = { version = "0.37", default-features = false, optional = true }
+tar = "0.4"
+thiserror = "2"
+tokio = { version = "1.52.3", features = ["rt-multi-thread", "macros", "sync", "signal", "net", "io-util", "fs", "time", "process"] }
+tokio-tungstenite = "0.29"
+tokio-util = { version = "0.7.18", features = ["io"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3.23", features = ["fmt", "env-filter"] }
+tray-icon = { version = "0.24.2", default-features = false, features = ["gtk"], optional = true }
+uuid = { version = "1.23.4", features = ["v4", "serde"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
-[workspace.lints.rust]
-unused_must_use = "deny"
-unsafe_op_in_unsafe_fn = "deny"
+[dev-dependencies]
+tokio = { version = "1.52.3", features = ["test-util"] }
 
-[workspace.lints.clippy]
-expect_used = "deny"
-let_underscore_future = "deny"
-let_underscore_must_use = "deny"
-todo = "deny"
-unimplemented = "deny"
-undocumented_unsafe_blocks = "deny"
-unused_result_ok = "deny"
-unwrap_used = "deny"
-wildcard_imports = "deny"
+# 阻止系统休眠仅在桌面三平台存在（keepawake 不支持 Android / iOS）。
+[target.'cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))'.dependencies]
+keepawake = "0.6"
 
-[patch.crates-io]
-# zerx-lab/rqbit 分支 fluxdown/main = 上游 ikatson/rqbit main（v9.1.0，同步至 2026-11-06）+ lingdiansr MSE
-# + Android HTTPS 修复（bundled webpki 根替代需 JNI 初始化的 rustls-platform-verifier，否则 Android 上任何
-# https tracker 都会 panic 掉磁力解析）+ tracker panic 隔离 + 握手超时下发到 Live 种子的 peer 连接
-# + 初检末尾到达的暂停不再丢失（校验完落 Paused 而非转 Live）+ BT 防吸血 PeerPolicy 钩子
-# （peer_policy.rs：admit / readmit / 事件 / 限速·Choke·断开）+ 始终发冗余 HAVE + 发送前丢弃已 Cancel 的块
-# + 最稀有优先选片 / 按顺序下载 / 先下首尾块（#732）+ 上传槽 choker（#737）
-# + BEP 12/48 tracker 与事件（#738）+ BEP 19 webseed（#739）+ 移动 / 重命名 / 强制校验 / 跳过校验（#740）
-# + 端口映射 UPnP / NAT-PMP / PCP（#741）+ DHT BEP 42/44（#742）+ BEP 6 Fast（#743）+ 文件 / 分片多级优先级（#744）
-# + 运行中改任务限速 / 全局连接上限（#745）+ 校验中恢复不丢 peer 流（#746）+ SOCKS4/5 / HTTP 代理（#747）
-# + BEP 52 v2 / 混合种子与 v2 磁力（#748）+ BEP 16 超级做种（#749）+ v1 / v2 / 混合种子生成（#750）+ I2P（#751）
-# + 会话析构不被在途入站连接拖住（#752）+ SSDP 从每张本机网卡各搜一次（VPN / TUN 占默认组播路由时仍能找到
-# 局域网路由器）。编号为 ikatson/rqbit 的上游 PR；fork 规则见 .omp/knowledge/engine.md uTP 条。
-librqbit = { git = "https://github.com/zerx-lab/rqbit", rev = "7910c1453bd6627553a0924337bfcdb19fc2922a" }
-# eD2K 端口映射直接复用同一 fork 的 PortMapper（UPnP IGD / NAT-PMP / PCP），rev 必须与上一行 librqbit 一致。
-librqbit-upnp = { git = "https://github.com/zerx-lab/rqbit", rev = "7910c1453bd6627553a0924337bfcdb19fc2922a" }
-# zerx-lab/librqbit-utp 分支 fluxdown/next = 上游 git main（crates.io 0.7.0 的分发循环遇 Windows UDP
-# WSAECONNRESET(10054) 即退出、整个会话 uTP 失效，上游 main 已修未发版）+ LEDBAT 拥塞控制（上游 PR
-# ikatson/librqbit-utp#5，`bt_utp_congestion`）。上游发版并合入 LEDBAT 后删除本条。
-librqbit-utp = { git = "https://github.com/zerx-lab/librqbit-utp", rev = "f6d50980a637957e0084c6f1a21f86d531c01b76" }
-# 上游 0.7.0 在 iOS 上编译失败（Apple 平台只放行 macOS 的按索引绑定），补丁见源码内 `FluxDown 补丁` 注释；
-# 上游修复发布后删除本条与 third_party/ 副本。
-librqbit-dualstack-sockets = { path = "third_party/librqbit-dualstack-sockets" }
-# TLS 1.2 CBC 的连接级兼容：保留 reqwest 的 DNS/代理/连接池，仅下载 client 显式开启。
-reqwest = { path = "third_party/reqwest" }
-# GPUI 补丁基于上述锁定的发布版；每个副本由 scripts/vendor-patches.py 对照补丁序列校验。
-# 按页滚轮的输入单位与各控件的视口换算须同步升级（#1382）。
-# 上游跟踪：https://github.com/longbridge/gpui-fast/pull/248 和 https://github.com/longbridge/gpui-kit/pull/4476
-gpui-fast = { path = "third_party/gpui-fast" }
-gpui-base = { path = "third_party/gpui-base" }
-gpui-component = { path = "third_party/gpui-component" }
-gpui-shell = { path = "third_party/gpui-shell" }
-gpui-fps = { path = "third_party/gpui-fps" }
-quickjs-jit-runtime = { path = "third_party/quickjs-jit-runtime" }
-nix = { path = "third_party/nix" }
-gpui-fast-windows = { path = "third_party/gpui-fast-windows" }
-gpui-fast-macos = { path = "third_party/gpui-fast-macos" }
+# TLS 后端按平台区分（对齐 engine）：Windows 用系统 Schannel（reqwest 默认 native-tls）；
+# 其余平台用 rustls，native roots 保留本地 CA，bundled WebPKI roots 作公共 CA 兜底——
+# NAS / 精简发行版的系统根证书缺失时 FluxCloud HTTPS 也不会全部 UnknownIssuer。
+# `socks`：统一出口（`egress.rs`）可能给出用户配置的 SOCKS 代理；tokio-socks 已随 engine 在依赖树中。
+[target.'cfg(not(windows))'.dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "charset", "http2", "system-proxy", "macos-system-configuration", "rustls-tls-native-roots", "rustls-tls-webpki-roots", "socks"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
+rustls-native-certs = "0.8"
+webpki-roots = "1"
 
-[profile.dev]
-codegen-units = 16
-debug = "limited"
-split-debuginfo = "unpacked"
+[target.'cfg(windows)'.dependencies]
+reqwest = { version = "0.12", features = ["json", "stream", "socks"] }
+# ShellExecuteW("open")：open/reveal 回退的标准「打开」调用（见 platform/mod.rs）
+# Win32_UI_Shell_Common：SHParseDisplayName / SHOpenFolderAndSelectItems（ITEMIDLIST 类型，见 platform/mod.rs）
+# Win32_UI_Controls / Win32_Graphics_Gdi / Win32_Storage_FileSystem：系统文件图标提取
+# （SHGetFileInfoW / IImageList::GetIcon / GetDIBits，见 platform/file_icon.rs）
+# 固定 0.59：0.61 引入 windows-link(raw-dylib)，与 cdylib 构建在 CI 上不兼容
+winreg = "0.55"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Controls", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
+# 应用图标（platform/app_icon/windows.rs）：Win32_System_Com / Win32_Storage_FileSystem = 类型化 IShellLinkW / IPersistFile；
+# Win32_System_Threading = OpenProcess / QueryFullProcessImageNameW；Win32_UI_HiDpi = GetDpiForWindow。
+# 程序本体图标（platform/app_icon/exe_icon.rs）：Win32_System_LibraryLoader = Begin/Update/EndUpdateResourceW；
+# Win32_Storage_FileSystem = MoveFileExW。
+# 提权降级（platform/elevation.rs）：Win32_Security = GetTokenInformation(TokenElevationType)；
+# Win32_System_Ole / Win32_System_Variant = IShellWindows::FindWindowSW / IShellDispatch2::ShellExecute。
+# 本机 IPC 管道权限（platform/pipe_security.rs）：Win32_Security = GetTokenInformation(TokenUser)；
+# Win32_Security_Authorization = ConvertSidToStringSidW / ConvertStringSecurityDescriptorToSecurityDescriptorW。
+windows = { version = "0.61.3", features = ["Data_Xml_Dom", "Foundation", "Media_Core", "Media_Playback", "UI_Notifications", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Ole", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Controls", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
-# 第三方依赖在 dev 下用 O1（workspace 成员保持 O0 便于调试）：O0 时 fluxdown-desktop 的
-# `__eh_frame` 约 21.7MB，超过 macOS ld compact unwind 能编码的 16MB 偏移上限，每次链接都报
-# `__eh_frame section too large`；O1 后约 11.4MB，`__text` 也从 94MB 降到 59MB。
-# 更具体的 `[profile.dev.package.<name>]`（如下方 librqbit）优先于 "*"。
-[profile.dev.package."*"]
-opt-level = 1
+[target.'cfg(windows)'.build-dependencies]
+winresource.workspace = true
 
-# BT 数据面（逐字节 RC4、逐消息解析、MSE DH 大数运算）在 opt-level 0 下慢一个数量级：
-# 本地 loopback 实测 dev 基线 36.5 CPU·s/GB、吞吐封顶 165 MB/s；仅下面 5 个 crate
-# 开 O3 后 4.8 CPU·s/GB、854 MB/s。开发期跑 fluxdownd 下 BT 不再吃满多核。
-[profile.dev.package.librqbit]
-opt-level = 3
+# notify-rust 仅用于 Linux D-Bus 通知（macOS / Windows 用原生通知；Android / iOS 不编译）。
+# x11rb（X11 XGrabKey + XInput2 原始键盘事件）与 ashpd（Wayland GlobalShortcuts portal）
+# 承载全局快捷键（见 platform/hotkey），随 `desktop` 启用。ashpd 必须与 GPUI（gpui_linux / gpui-base）
+# 同用 `async-io`：发布流水线把 agent 与桌面端放在同一次 cargo 构建里，特性合并后 ashpd 不允许
+# `tokio` 与 `async-io` 同开（compile_error）。
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd = { version = "0.13.13", default-features = false, features = ["async-io", "global_shortcuts"], optional = true }
+gtk = { version = "0.18", optional = true }
+notify-rust = "4.11"
+x11rb = { version = "0.13.2", features = ["xinput"], optional = true }
 
-[profile.release]
-# 全部 release 产物（GPUI 桌面端、agent、fluxdownd、CLI、原生移动端核心、nmh、
-# Docker/NAS 包）共用本 profile，统一按运行期性能优先：opt-level=3 + fat LTO +
-# 单 codegen 单元，换取最佳吞吐/延迟，代价是产物体积和编译时间。
-# 不再用 "z"：它关闭循环向量化、压低内联阈值，BT 数据面（DH768 2.46 vs 1.60 ms）、
-# 哈希/校验、GPUI 布局等热路径都会明显变慢；体积收益对下载器不划算。
-opt-level = 3
-# Full LTO：跨 crate 内联 + 死代码消除最彻底，同时利于速度与体积
-lto = "fat"
-# 单一 codegen 单元：给 LLVM 完整优化视野（牺牲并行编译速度）
-codegen-units = 1
-# 移除全部符号：不影响运行期性能，只减小分发体积
-strip = true
-# 注意：不设 panic = "abort" —— engine 的 download_manager 依赖 catch_unwind
-# 恢复 task panic（见 AGENTS.md），abort 会让 panic 直接终止进程。
+# 系统文件图标（NSWorkspace → NSBitmapImageRep → PNG，见 platform/file_icon.rs），随 `desktop` 启用。
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = { version = "0.6.2", optional = true }
+objc2 = { version = "0.6", optional = true }
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std", "NSPasteboard", "NSWorkspace", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSGraphicsContext", "NSGraphics", "NSEvent", "block2",
+    # 原生托盘浮层，随 desktop 启用。
+    "NSBox", "NSButton", "NSButtonCell", "NSCell", "NSColor", "NSControl", "NSFont", "NSFontDescriptor",
+    "NSImageView", "NSParagraphStyle", "NSPopover", "NSResponder", "NSStatusBarButton", "NSStatusItem",
+    "NSTextField", "NSView", "NSViewController", "NSWindow", "objc2-core-foundation",
+], optional = true }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSData", "NSDictionary", "NSGeometry", "NSBundle", "NSArray", "NSSet", "NSError", "NSObject", "NSURL"], optional = true }
+objc2-user-notifications = { version = "0.3.2", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotification", "UNNotificationAction", "UNNotificationCategory", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationTrigger"], optional = true }
+
+[features]
+# Charon 按 crate 名写 LLBC。提取库时排除同名二进制，避免覆盖库定义。
+default = ["agent-bin"]
+agent-bin = []
+# 桌面外壳集成：托盘（tao 事件循环 + tray-icon）、剪贴板监听、全局快捷键、托盘文案 i18n。
+# 官方桌面包（desktop-dev / GPUI 打包流水线）开启；headless 构建关闭，此时关闭全部 UI
+# 后后台恒驻留。Linux 开启后运行期需要 GTK3 与 (ayatana-)appindicator。
+desktop = [
+    "dep:tao",
+    "dep:tray-icon",
+    "dep:blake3",
+    "dep:arboard",
+    "dep:fluxdown_ui_i18n",
+    "dep:gtk",
+    "dep:objc2",
+    "dep:objc2-app-kit",
+    "dep:objc2-foundation",
+    "dep:block2",
+    "dep:objc2-user-notifications",
+    "dep:x11rb",
+    "dep:ashpd",
+]
+
+# server 模式的 Web UI：构建期把 `FLUXDOWN_EMBED_WEBROOT`（缺省 `web/dist`）内嵌进二进制，
+# 见 build.rs / src/web_assets.rs。未启用时 `--server` 仍可用 `FLUXDOWN_WEBROOT` 磁盘托管，
+# 否则对前端请求回 503 提示页。
+web-ui = []

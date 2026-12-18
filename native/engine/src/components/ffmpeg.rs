@@ -525,7 +525,7 @@ mod install {
                 let entry = zip
                     .by_index(i)
                     .map_err(|e| ComponentError::Archive(e.to_string()))?;
-                let name = entry.name().replace('\\', "/");
+                let name = entry.name()?.replace('\\', "/");
                 if name.ends_with("/bin/ffmpeg.exe") {
                     ffmpeg_idx = Some(i);
                 } else if name.ends_with("/bin/ffprobe.exe") {

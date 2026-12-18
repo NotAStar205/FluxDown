@@ -140,6 +140,9 @@ pub(crate) enum InstallError {
     #[cfg(target_os = "linux")]
     #[error("cannot request administrator authorization: {0}")]
     ElevationUnavailable(String),
+    //ZIP 解压失败（文件名编码、CRC 校验等）。
+    #[error("{0}")]
+    Zip(zip::result::ZipError),
 }
 
 impl InstallError {
@@ -154,6 +157,7 @@ impl InstallError {
             Self::ElevationCancelled => UpdateFailure::ElevationCancelled,
             #[cfg(target_os = "linux")]
             Self::ElevationUnavailable(_) => UpdateFailure::Install,
+            Self::Zip(_) => UpdateFailure::Install,
         }
     }
 
@@ -168,6 +172,11 @@ impl InstallError {
     pub(super) fn replace(context: impl Into<String>) -> impl FnOnce(io::Error) -> Self {
         let context = context.into();
         move |source| Self::Replace { context, source }
+    }
+}
+impl From<zip::result::ZipError> for InstallError {
+    fn from(e: zip::result::ZipError) -> Self {
+        InstallError::Zip(e)
     }
 }
 

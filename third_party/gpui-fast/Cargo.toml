@@ -164,7 +164,7 @@ optional = true
 default-features = false
 
 [dependencies.heapless]
-version = "0.9.2"
+version = "0.9.4"
 
 [dependencies.http_client]
 version = "=0.3.15"

@@ -40,7 +40,7 @@ ed2k = ["fluxdown_engine/ed2k", "fluxdown_engine_protocol/ed2k"]
 
 [dev-dependencies]
 tokio = { version = "1.52.3", features = ["test-util"] }
-zip = { version = "2", default-features = false }
+zip = { version = "9", default-features = false }
 
 [target."cfg(unix)".dependencies]
 libc = "=0.2.189"

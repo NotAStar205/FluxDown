@@ -52,6 +52,7 @@ fn parse_args() -> Result<Option<Args>, String> {
 }
 
 /// SIGTERM / SIGINT 触发取消（systemd stop 发 SIGTERM）。
+#[cfg(unix)]
 fn watch_signals(shutdown: CancellationToken) -> std::io::Result<()> {
     use tokio::signal::unix::{SignalKind, signal};
     let mut term = signal(SignalKind::terminate())?;
@@ -61,6 +62,15 @@ fn watch_signals(shutdown: CancellationToken) -> std::io::Result<()> {
             _ = term.recv() => {}
             _ = int.recv() => {}
         }
+        shutdown.cancel();
+    });
+    Ok(())
+}
+
+#[cfg(windows)]
+fn watch_signals(shutdown: CancellationToken) -> std::io::Result<()> {
+    tokio::spawn(async move {
+        tokio::signal::windows::ctrl_c().unwrap().recv().await;
         shutdown.cancel();
     });
     Ok(())

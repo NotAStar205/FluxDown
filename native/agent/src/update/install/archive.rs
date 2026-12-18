@@ -99,7 +99,7 @@ fn extract_zip(package: &Path, dest: &Path) -> Result<(), InstallError> {
     let mut archive = zip::ZipArchive::new(BufReader::new(file)).map_err(invalid)?;
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).map_err(invalid)?;
-        let Some(relative) = safe_relative(entry.name())? else {
+        let Some(relative) = safe_relative(entry.name()?.as_ref())? else {
             continue;
         };
         let target = dest.join(&relative);

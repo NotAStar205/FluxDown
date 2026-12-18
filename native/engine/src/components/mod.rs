@@ -106,6 +106,17 @@ pub enum ComponentError {
     /// 安装后可执行探测失败（下载损坏/架构不符）。
     #[error("installed binary failed verification: {0}")]
     Verify(String),
+    /// ZIP 解压失败（文件名编码、CRC 校验等）。
+    #[error("{0}")]
+    Zip(zip::result::ZipError),
+}
+//added trait implementation block to fix ZipError issue
+use zip::result::ZipError;
+
+impl From<ZipError> for ComponentError {
+    fn from(e: ZipError) -> Self {
+        ComponentError::Zip(e)
+    }
 }
 
 /// macOS/Linux 上 Homebrew（及部分发行版自装软件）常见的固定安装目录。
